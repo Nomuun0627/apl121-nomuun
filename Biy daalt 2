@@ -1,0 +1,199 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_STUDENTS 100
+#define NAME_LEN 50
+#define DATA_FILE "data/students.txt"
+
+typedef struct {
+    int id;
+    char name[NAME_LEN];
+    double totalPoints;
+    int totalCredits;
+    double gpa;
+} Student;
+
+/* Funktsiin prototipuud */
+void clearInputBuffer(void);
+int readIntInRange(const char *prompt, int minVal, int maxVal);
+void loadFromFile(Student arr[], int *count, const char *filename);
+void saveToFile(const Student arr[], int count, const char *filename);
+void addStudent(Student arr[], int *count);
+void addCourseScore(Student *s, double score, int credit);
+int searchById(const Student arr[], int count, int targetId);
+void sortByGpa(Student arr[], int count);
+void printStudents(const Student arr[], int count);
+int countHonorRecursive(const Student arr[], int count, int idx, double threshold);
+
+int main(void) {
+    Student students[MAX_STUDENTS];
+    int count = 0;
+    int choice;
+
+    loadFromFile(students, &count, DATA_FILE);
+
+    do {
+        printf("\n=== OYUUTNY DUNGIIN SISTEM ===\n");
+        printf("1. Oyutan nemeh\n2. Hicheeliin dun nemeh\n3. ID-aar haih\n");
+        printf("4. Golchoor erembeleh\n5. Jagsaalt harah\n6. Tetgelegiin bolzol (rekurs)\n0. Hadgalaad garah\n");
+        choice = readIntInRange("Songolt: ", 0, 6);
+
+        switch (choice) {
+            case 1: addStudent(students, &count); break;
+            case 2: {
+                int id = readIntInRange("Oyutny ID: ", 1, 999999);
+                int idx = searchById(students, count, id);
+                if (idx != -1) {
+                    int score = readIntInRange("Onoo (0-100): ", 0, 100);
+                    int cred = readIntInRange("Kredit (1-10): ", 1, 10);
+                    addCourseScore(&students[idx], (double)score, cred);
+                    printf("Shine golch: %.2f\n", students[idx].gpa);
+                } else {
+                    printf("ID %d oldsongui.\n", id);
+                }
+                break;
+            }
+            case 3: {
+                int id = readIntInRange("Haikh ID: ", 1, 999999);
+                int idx = searchById(students, count, id);
+                if (idx != -1) {
+                    printf("Oldloo: [%d] %s | Golch: %.2f (Kredit: %d)\n",
+                           students[idx].id, students[idx].name, students[idx].gpa, students[idx].totalCredits);
+                } else {
+                    printf("Hailaltad tohiroh oyutan oldsongui.\n");
+                }
+                break;
+            }
+            case 4: sortByGpa(students, count); printf("Golch dunguur erembelelee.\n"); break;
+            case 5: printStudents(students, count); break;
+            case 6: printf("3.50+ golchtoi oyutan: %d\n", countHonorRecursive(students, count, 0, 3.5)); break;
+            case 0: saveToFile(students, count, DATA_FILE); printf("Hadgallaa. Bayartai!\n"); break;
+        }
+    } while (choice != 0);
+
+    return 0;
+}
+
+void clearInputBuffer(void) {
+    int ch;
+    while ((ch = getchar()) != '\n' && ch != EOF) {}
+}
+
+int readIntInRange(const char *prompt, int minVal, int maxVal) {
+    int val, ok;
+    while (1) {
+        printf("%s", prompt);
+        ok = scanf("%d", &val);
+        clearInputBuffer();
+        if (ok == 1 && val >= minVal && val <= maxVal) {
+            return val;
+        }
+        printf("Buruu orolt! [%d .. %d] hoorond buhel too oruulna uu.\n", minVal, maxVal);
+    }
+}
+
+void loadFromFile(Student arr[], int *count, const char *filename) {
+    FILE *fp = fopen(filename, "r");
+    if (!fp) {
+        *count = 0;
+        return;
+    }
+    int n = 0;
+    while (n < MAX_STUDENTS &&
+           fscanf(fp, "%d %49s %lf %d %lf",
+                  &arr[n].id, arr[n].name, &arr[n].totalPoints, &arr[n].totalCredits, &arr[n].gpa) == 5) {
+        n++;
+    }
+    *count = n;
+    fclose(fp);
+}
+
+void saveToFile(const Student arr[], int count, const char *filename) {
+    FILE *fp = fopen(filename, "w");
+    if (!fp) {
+        printf("Fail hadgalahad aldaa garlaa: %s\n", filename);
+        return;
+    }
+    for (int i = 0; i < count; i++) {
+        fprintf(fp, "%d %s %.2f %d %.2f\n",
+                arr[i].id, arr[i].name, arr[i].totalPoints, arr[i].totalCredits, arr[i].gpa);
+    }
+    fclose(fp);
+}
+
+void addStudent(Student arr[], int *count) {
+    if (*count >= MAX_STUDENTS) {
+        printf("Hadgalah deed hyazgaart hursen baina.\n");
+        return;
+    }
+    char tempName[NAME_LEN];
+    int id = readIntInRange("ID: ", 1, 999999);
+    if (searchById(arr, *count, id) != -1) {
+        printf("Ene ID ali hediin burtgegdsen baina.\n");
+        return;
+    }
+    while (1) {
+        printf("Ner (zaigui, 1-%d temdegt): ", NAME_LEN - 1);
+        if (scanf("%49s", tempName) == 1) {
+            clearInputBuffer();
+            if (strlen(tempName) > 0 && strcmp(tempName, "-") != 0) break;
+        } else {
+            clearInputBuffer();
+        }
+        printf("Ner buruu baina.\n");
+    }
+    Student s;
+    s.id = id;
+    strcpy(s.name, tempName);
+    s.totalPoints = 0.0;
+    s.totalCredits = 0;
+    s.gpa = 0.0;
+    arr[*count] = s;
+    (*count)++;
+    printf("Oyutan amjilttai nemegdlee.\n");
+}
+
+void addCourseScore(Student *s, double score, int credit) {
+    if (!s || credit <= 0) return;
+    double gp = (score / 100.0) * 4.0;
+    s->totalPoints += gp * credit;
+    s->totalCredits += credit;
+    s->gpa = (s->totalCredits > 0) ? (s->totalPoints / s->totalCredits) : 0.0;
+}
+
+int searchById(const Student arr[], int count, int targetId) {
+    for (int i = 0; i < count; i++) {
+        if (arr[i].id == targetId) return i;
+    }
+    return -1;
+}
+
+void sortByGpa(Student arr[], int count) {
+    for (int i = 0; i < count - 1; i++) {
+        for (int j = 0; j < count - 1 - i; j++) {
+            if (arr[j].gpa < arr[j + 1].gpa) {
+                Student tmp = arr[j];
+                arr[j] = arr[j + 1];
+                arr[j + 1] = tmp;
+            }
+        }
+    }
+}
+
+void printStudents(const Student arr[], int count) {
+    if (count == 0) {
+        printf("Burtgeltei oyutan alga.\n");
+        return;
+    }
+    printf("\n%-8s %-20s %-8s %-8s\n", "ID", "Ner", "Kredit", "Golch");
+    for (int i = 0; i < count; i++) {
+        printf("%-8d %-20s %-8d %-8.2f\n", arr[i].id, arr[i].name, arr[i].totalCredits, arr[i].gpa);
+    }
+}
+
+int countHonorRecursive(const Student arr[], int count, int idx, double threshold) {
+    if (idx >= count) return 0;
+    int hit = (arr[idx].gpa >= threshold) ? 1 : 0;
+    return hit + countHonorRecursive(arr, count, idx + 1, threshold);
+}
